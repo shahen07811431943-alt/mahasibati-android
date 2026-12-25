@@ -22,8 +22,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
     battle_time += delta
     _update_armies(delta)
-    _update_camera()
-    if status_label:
+    _update_camera(delta)
+    if is_instance_valid(status_label):
         status_label.text = "Village Battle | الجنود: %d | صحة اللاعب: %d | زمن المعركة: %d" % [units.size(), player_health, int(battle_time)]
 
 func _build_environment() -> void:
@@ -36,11 +36,13 @@ func _build_environment() -> void:
     environment.ambient_light_energy = 0.8
     world.environment = environment
     add_child(world)
+
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-55, -25, 0)
     sun.light_energy = 1.4
     sun.shadow_enabled = true
     add_child(sun)
+
     _box(Vector3(0, -1, 0), Vector3(MAP_SIZE, 2, MAP_SIZE), Color("#5d884b"), "Ground")
     for i in range(18):
         var x := rng.randf_range(-MAP_SIZE / 2.0, MAP_SIZE / 2.0)
@@ -50,6 +52,7 @@ func _build_environment() -> void:
 func _build_village() -> void:
     _castle(Vector3(-55, 0, -48), Color("#a63d3d"), "Red Castle")
     _castle(Vector3(55, 0, 48), Color("#3d61a6"), "Blue Castle")
+
     for i in range(4):
         var angle := TAU * float(i) / 4.0
         _palace(Vector3(cos(angle) * 25.0, 0, sin(angle) * 25.0))
@@ -60,21 +63,23 @@ func _build_village() -> void:
     for i in range(12):
         var angle := TAU * float(i) / 12.0
         _tower(Vector3(cos(angle) * 78.0, 0, sin(angle) * 78.0))
+
     _box(Vector3(0, 0.05, 0), Vector3(14, 0.2, 14), Color("#9b753e"), "Central Square")
 
 func _build_armies() -> void:
-    for i in range(40):
-        var red := i < 20
+    for i in range(UNIT_COUNT):
+        var red := i < UNIT_COUNT / 2
         var side := -1.0 if red else 1.0
-        var position := Vector3(side * rng.randf_range(35, 58), 1.2, rng.randf_range(-20, 20))
-        var soldier := _unit(position, Color("#b83232") if red else Color("#3261b8"), red)
-        units.append({"node": soldier, "red": red, "health": 100, "cooldown": rng.randf_range(0, 1.5)})
+        var unit_position := Vector3(side * rng.randf_range(35.0, 58.0), 1.2, rng.randf_range(-20.0, 20.0))
+        var soldier := _unit(unit_position, Color("#b83232") if red else Color("#3261b8"))
+        units.append({"node": soldier, "red": red, "health": 100, "cooldown": rng.randf_range(0.0, 1.5)})
 
 func _build_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
     player.position = Vector3(0, 1.5, 12)
     add_child(player)
+
     var mesh := MeshInstance3D.new()
     var capsule := CapsuleMesh.new()
     capsule.height = 3.0
@@ -85,17 +90,20 @@ func _build_player() -> void:
 
 func _build_camera() -> void:
     camera = Camera3D.new()
-    camera.position = Vector3(0, 26, 34)
-    camera.look_at_from_position(camera.position, Vector3(0, 0, 0))
     add_child(camera)
+    camera.position = player.position + Vector3(0, 24, 28)
+    camera.look_at_from_position(camera.position, player.position)
+    camera.current = true
 
 func _build_ui() -> void:
     var layer := CanvasLayer.new()
     add_child(layer)
+
     status_label = Label.new()
     status_label.position = Vector2(24, 20)
     status_label.add_theme_font_size_override("font_size", 22)
     layer.add_child(status_label)
+
     var help := Label.new()
     help.position = Vector2(24, 55)
     help.text = "WASD للتحرك | زر الفأرة للهجوم | الهدف: هزيمة الجيش المقابل"
@@ -103,54 +111,83 @@ func _build_ui() -> void:
     layer.add_child(help)
 
 func _update_armies(delta: float) -> void:
+    var defeated: Array[Dictionary] = []
     for unit in units:
-        if not is_instance_valid(unit.node):
+        var unit_node: Node3D = unit.get("node")
+        if not is_instance_valid(unit_node):
+            defeated.append(unit)
             continue
-        unit.cooldown -= delta
+
+        unit["cooldown"] = float(unit.get("cooldown", 0.0)) - delta
         var target := _nearest_enemy(unit)
-        if target == null:
+        if not is_instance_valid(target):
             continue
-        var distance: float = unit.node.position.distance_to(target.position)
+
+        var distance: float = unit_node.position.distance_to(target.position)
         if distance > 3.0:
-            unit.node.position = unit.node.position.move_toward(target.position, delta * 2.0)
-        elif unit.cooldown <= 0.0:
+            unit_node.position = unit_node.position.move_toward(target.position, delta * 2.0)
+        elif float(unit["cooldown"]) <= 0.0:
             _damage_target(target, 10)
-            unit.cooldown = 1.0
+            unit["cooldown"] = 1.0
+
+    for unit in defeated:
+        units.erase(unit)
 
 func _nearest_enemy(unit: Dictionary) -> Node3D:
-    var best: Node3D
+    var source_node: Node3D = unit.get("node")
+    if not is_instance_valid(source_node):
+        return null
+
+    var source_red: bool = bool(unit.get("red", false))
+    var best: Node3D = null
     var best_distance := INF
     for other in units:
-        if other.red == unit.red or not is_instance_valid(other.node):
+        if bool(other.get("red", false)) == source_red:
             continue
-        var distance: float = unit.node.position.distance_to(other.node.position)
+        var other_node: Node3D = other.get("node")
+        if not is_instance_valid(other_node):
+            continue
+        var distance: float = source_node.position.distance_to(other_node.position)
         if distance < best_distance:
             best_distance = distance
-            best = other.node
+            best = other_node
     return best
 
 func _damage_target(target: Node3D, amount: int) -> void:
-    for unit in units:
-        if unit.node == target:
-            unit.health -= amount
-            if unit.health <= 0:
-                target.queue_free()
-                units.erase(unit)
-            return
-
-func _update_camera() -> void:
-    if not player:
+    if not is_instance_valid(target):
         return
-    var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-    player.position.x += input.x * 0.25
-    player.position.z += input.y * 0.25
+
+    for index in range(units.size()):
+        var unit: Dictionary = units[index]
+        if unit.get("node") != target:
+            continue
+
+        unit["health"] = int(unit.get("health", 100)) - amount
+        units[index] = unit
+        if int(unit["health"]) <= 0:
+            units.remove_at(index)
+            target.queue_free()
+        return
+
+func _update_camera(delta: float) -> void:
+    if not is_instance_valid(player) or not is_instance_valid(camera):
+        return
+
+    var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+    player.position.x += input_vector.x * delta * 12.0
+    player.position.z += input_vector.y * delta * 12.0
+    player.position.x = clamp(player.position.x, -MAP_SIZE / 2.0, MAP_SIZE / 2.0)
+    player.position.z = clamp(player.position.z, -MAP_SIZE / 2.0, MAP_SIZE / 2.0)
     camera.position = player.position + Vector3(0, 24, 28)
     camera.look_at_from_position(camera.position, player.position)
+
     if Input.is_action_just_pressed("attack"):
         for unit in units:
-            if not unit.red and player.position.distance_to(unit.node.position) < 8.0:
-                _damage_target(unit.node, 35)
-                break
+            if not bool(unit.get("red", false)):
+                var enemy: Node3D = unit.get("node")
+                if is_instance_valid(enemy) and player.position.distance_to(enemy.position) < 8.0:
+                    _damage_target(enemy, 35)
+                    break
 
 func _house(pos: Vector3) -> void:
     _box(pos + Vector3(0, 2, 0), Vector3(5, 4, 5), Color("#d39a63"), "House")
@@ -173,10 +210,11 @@ func _tree(pos: Vector3) -> void:
     _box(pos + Vector3(0, 2, 0), Vector3(1, 4, 1), Color("#65452d"), "Tree Trunk")
     _box(pos + Vector3(0, 5, 0), Vector3(4, 4, 4), Color("#2e713d"), "Tree Crown")
 
-func _unit(pos: Vector3, color: Color, red: bool) -> Node3D:
+func _unit(pos: Vector3, color: Color) -> Node3D:
     var unit := Node3D.new()
     unit.position = pos
     add_child(unit)
+
     var mesh := MeshInstance3D.new()
     var capsule := CapsuleMesh.new()
     capsule.height = 2.4
