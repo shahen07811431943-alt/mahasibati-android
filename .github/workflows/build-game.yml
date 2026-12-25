@@ -109,7 +109,7 @@ jobs:
 
       - name: Open repair pull request
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh pr create --base main --head "${{ steps.branch.outputs.name }}" --title "AI repair for Village Battle run ${{ github.run_number }}" --body "This PR contains one guarded AI-generated fix. Review the exact file and line in the failed run before merging."
 
@@ -120,6 +120,3 @@ jobs:
           name: ai-patch-${{ github.run_number }}
           path: Artifacts/ai-patch.diff
           if-no-files-found: ignore
-
-[export]
-Linux="res://export_presets.cfg"
