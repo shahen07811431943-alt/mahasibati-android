@@ -1,4 +1,4 @@
-name: Village Battle CI
+name: Procedural Village Battle
 
 on:
   push:
@@ -6,116 +6,111 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      world_seed:
+        description: "World generation seed (same seed reproduces the same layout)"
+        required: true
+        default: "28"
+      world_size:
+        description: "Generated world size in meters"
+        required: true
+        default: "1200"
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
-  group: village-battle-${{ github.ref }}
+  group: procedural-village-battle-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    name: Validate and build Godot project
+  generate-world-and-build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    container:
-      image: barichello/godot-ci:4.3
+    timeout-minutes: 90
+    env:
+      GODOT_VERSION: 4.4.1
+      WORLD_SEED: ${{ github.event.inputs.world_seed || '28' }}
+      WORLD_SIZE: ${{ github.event.inputs.world_size || '1200' }}
 
     steps:
-      - name: Checkout
+      - name: Checkout authored game source
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
 
-      - name: Prepare Godot export templates
-        shell: bash
+      - name: Install Blender and build dependencies
         run: |
-          set -euxo pipefail
-          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot"
-          if [ -d /root/.local/share/godot/export_templates/4.3.stable ]; then
-            cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
-          fi
-          if [ -d /root/.config/godot ]; then
-            cp -a /root/.config/godot/. "$HOME/.config/godot/"
-          fi
-          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
-          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_release.apk"
+          sudo apt-get update
+          sudo apt-get install -y blender git unzip wget zip python3 python3-pip openjdk-17-jdk
+          blender --version
+          java -version
 
-      - name: Configure Android SDK
-        shell: bash
-        run: |
-          set -euxo pipefail
-          export ANDROID_HOME=/usr/lib/android-sdk
-          export ANDROID_SDK_ROOT=/usr/lib/android-sdk
-          export PATH="$ANDROID_HOME/cmdline-tools/cmdline-tools/bin:$ANDROID_HOME/platform-tools:$PATH"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          test -x "$ANDROID_HOME/build-tools/34.0.0/aapt"
-          mkdir -p "$HOME/.config/godot"
-          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<'EOF'
-          [gd_resource type="EditorSettings" format=3]
-
-          [resource]
-          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
-          export/android/android_sdk_path = "/usr/lib/android-sdk"
-          export/android/sdk_path = "/usr/lib/android-sdk"
-          EOF
-          test -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java
-
-      - name: Validate project and scripts
-        shell: bash
+      - name: Fetch procedural world engine (Game Architect)
         run: |
           set -euo pipefail
-          mkdir -p Artifacts
-          godot --headless --path . --editor --quit 2>&1 | tee Artifacts/editor.log
-          godot --headless --path . --quit-after 5 2>&1 | tee Artifacts/smoke.log
+          git clone --depth 1 https://github.com/dottyboy/GameArchitect.git Tools/GameArchitect
+          test -f Tools/GameArchitect/LICENSE
+          test -f Tools/GameArchitect/tools/generate_world.py
+          grep -q "GPL-3.0" Tools/GameArchitect/LICENSE || grep -q "GNU GENERAL PUBLIC LICENSE" Tools/GameArchitect/LICENSE
+          echo "Game Architect source fetched; upstream license retained in build workspace."
 
-      - name: Build Android debug APK
-        shell: bash
+      - name: Generate village world, terrain, roads and settlement GLB chunks
         run: |
-          set -euxo pipefail
+          set -euo pipefail
+          mkdir -p GeneratedWorld
+          blender --factory-startup -b -P Tools/GameArchitect/tools/generate_world.py -- GeneratedWorld "${WORLD_SIZE}" 4 "${WORLD_SEED}" --build --erosion=0.45 --meander=0.75 2>&1 | tee GeneratedWorld/blender-generation.log
+          find GeneratedWorld -maxdepth 1 -type f -name '*.glb' -size +10k -print
+          test "$(find GeneratedWorld -maxdepth 1 -type f -name '*.glb' | wc -l)" -gt 0
+          test -s GeneratedWorld/world.json
+          mkdir -p generated_world
+          cp GeneratedWorld/*.glb generated_world/
+          cp GeneratedWorld/world.json generated_world/
+          echo "Generated chunks: $(find generated_world -name '*.glb' | wc -l)"
+
+      - name: Install Godot and Android export templates
+        run: |
+          set -euo pipefail
+          GODOT_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          TEMPLATES_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          wget -q "$GODOT_URL" -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          sudo install -m 0755 "/tmp/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          wget -q "$TEMPLATES_URL" -O /tmp/templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          unzip -q /tmp/templates.tpz -d /tmp/godot-templates
+          cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+          godot --version
+          test -s "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_debug.apk"
+
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform and build tools
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Import and validate generated 3D world in Godot
+        run: |
+          set -euo pipefail
+          godot --headless --path . --editor --quit 2>&1 | tee /tmp/godot-import.log
+          godot --headless --path . --quit-after 5 2>&1 | tee /tmp/godot-smoke.log
+
+      - name: Export Android debug APK
+        run: |
+          set -euo pipefail
           mkdir -p Builds/Android
-          godot --headless --path . --export-debug "Android" Builds/Android/VillageBattle-debug.apk 2>&1 | tee Artifacts/android-export.log
-          test -s Builds/Android/VillageBattle-debug.apk
-          unzip -t Builds/Android/VillageBattle-debug.apk >/dev/null
+          godot --headless --path . --export-debug "Android" Builds/Android/VillageBattle.apk 2>&1 | tee /tmp/android-export.log
+          test -s Builds/Android/VillageBattle.apk
+          unzip -t Builds/Android/VillageBattle.apk >/dev/null
+          unzip -l Builds/Android/VillageBattle.apk | grep -q 'AndroidManifest.xml'
+          echo "APK export and archive integrity passed."
 
-      - name: Build Linux release
-        shell: bash
-        run: |
-          set -euxo pipefail
-          mkdir -p Builds/Linux
-          godot --headless --path . --export-release "Linux" Builds/Linux/VillageBattle.x86_64 2>&1 | tee Artifacts/linux-export.log
-          test -s Builds/Linux/VillageBattle.x86_64
-          chmod +x Builds/Linux/VillageBattle.x86_64
-
-      - name: Upload builds and diagnostics
-        if: always()
+      - name: Upload APK only
         uses: actions/upload-artifact@v4
         with:
-          name: village-battle-${{ github.run_number }}
+          name: VillageBattle-Android-APK
+          path: Builds/Android/VillageBattle.apk
           if-no-files-found: error
-          path: |
-            Builds/
-            Artifacts/
-            game_spec.yaml
-            scripts/
-            project.godot
-            main.tscn
-            export_presets.cfg
-          compression-level: 6
-          overwrite: true
-
-      - name: Create failure issue
-        if: failure() && github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set +e
-          if command -v gh >/dev/null 2>&1; then
-            gh issue create \
-              --title "Village Battle CI failure: run ${{ github.run_number }}" \
-              --body "Build failed on commit $GITHUB_SHA. Download the village-battle-${{ github.run_number }} artifact for the complete logs." || true
-          fi
+          compression-level: 0
+          retention-days: 14

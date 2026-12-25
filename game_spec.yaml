@@ -1,41 +1,74 @@
-game:
+project:
   title: Village Battle
-  engine: Godot 4
-  genre: 3D village strategy action
+  engine: Godot
+  engine_version: "4.4.1"
+  target: Android
+  render: mobile_optimized_3d
+  package: com.shahen.villagebattle
+  orientation: landscape
+
 world:
-  map_size: 180
-  terrain: mountain_valley
-  buildings:
-    castles: 2
-    palaces: 4
-    large_houses: 20
-    small_houses: 60
-    towers: 12
-    walls: true
-    interiors: procedural
-  locations:
-    - central_square
-    - farms
-    - roads
-    - forest
-    - battlefield
-armies:
-  red:
-    infantry: 24
-    archers: 10
-    cavalry: 6
-  blue:
-    infantry: 24
-    archers: 10
-    cavalry: 6
-player:
-  third_person: true
-  weapon: sword
-  health: 100
-systems:
-  combat: true
-  formations: true
-  quests: true
-  save_game: true
-  minimap: true
-  error_reporting: true
+  generator: "Game Architect Blender add-on"
+  upstream: "https://github.com/dottyboy/GameArchitect"
+  seed: 28
+  size_m: 1200
+  terrain_resolution_m: 4
+  biome: meadow
+  erosion: 0.45
+  river_meander: 0.75
+  features:
+    - rolling natural terrain and biome regions
+    - rivers, water bodies and bridges where generator rules place them
+    - generated roads linking settlements and monuments
+    - villages, hamlets, farms, towers and fortifications
+    - procedural architectural plans and varied building footprints
+    - seeded reproducibility; same commit and seed regenerate same world
+
+gameplay:
+  player:
+    camera: third_person_follow
+    input: mobile_touch
+    actions: [move, turn, attack, command_army]
+  factions:
+    - id: red
+      name: Red Army
+      spawn: generated_world_side_a
+      ai: seek_enemy_and_engage
+    - id: blue
+      name: Blue Army
+      spawn: generated_world_side_b
+      ai: seek_enemy_and_engage
+  combat:
+    target_selection: nearest_visible_enemy
+    states: [idle, approach, attack, cooldown, defeated]
+    hit_points: true
+    damage: true
+    team_identification: true
+    battle_result: surviving_army
+  mobile:
+    touch_ui: true
+    landscape: true
+    scalable_unit_count: true
+    use_generated_world_chunks: true
+
+pipeline:
+  - checkout_game_source
+  - install_blender_and_python_dependencies
+  - fetch_game_architect_upstream_source_and_license
+  - run_seeded_procedural_world_generation
+  - export_world_as_glb_chunks_and_manifest
+  - copy_generated_assets_into_godot_project
+  - import_and_validate_generated_assets
+  - run_godot_headless_smoke_test
+  - export_android_debug_apk
+  - validate_apk_zip_and_android_package
+  - upload_apk_only
+
+acceptance:
+  - workflow_generates_world_without_manual_blender_interaction
+  - generated_glb_chunks_exist_and_are_nonempty
+  - godot_imports_generated_world
+  - mobile_controls_are_available
+  - both_factions_spawn_and_run_combat_ai
+  - apk_exists_and_passes_zip_integrity_test
+  - workflow_reports_build_success_separately_from_device_playtest
