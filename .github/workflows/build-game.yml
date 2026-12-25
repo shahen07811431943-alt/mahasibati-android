@@ -45,6 +45,7 @@ jobs:
 
           [resource]
           export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
+          export/android/android_sdk_path = "/usr/lib/android-sdk"
           export/android/sdk_path = "/usr/lib/android-sdk"
           EOF
           test -d /usr/lib/android-sdk
