@@ -26,8 +26,24 @@ jobs:
       - name: Setup Godot export templates
         shell: bash
         run: |
+          set -e
           mkdir -p ~/.local/share/godot/export_templates
-          mv /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
+          if [ -d /root/.local/share/godot/export_templates/4.3.stable ]; then
+            cp -a /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
+          fi
+
+      - name: Configure Android SDK paths
+        shell: bash
+        run: |
+          set -e
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.3.tres <<'EOF'
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
+          export/android/sdk_path = "/opt/android-sdk"
+          EOF
 
       - name: Validate source files
         shell: bash
@@ -54,6 +70,22 @@ jobs:
           cat Artifacts/smoke.log >> Artifacts/error-report.txt
           exit 0
 
+      - name: Build Android APK
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p Builds/Android
+          set +e
+          godot --headless --path . --export-debug "Android" Builds/Android/VillageBattle-debug.apk 2>&1 | tee Artifacts/android-export.log
+          android_status=${PIPESTATUS[0]}
+          set -e
+          printf '\n[android_export_exit_code=%s]\n' "$android_status" | tee -a Artifacts/error-report.txt
+          cat Artifacts/android-export.log >> Artifacts/error-report.txt
+          if [ "$android_status" -ne 0 ]; then
+            exit "$android_status"
+          fi
+          test -s Builds/Android/VillageBattle-debug.apk
+
       - name: Build Linux game
         shell: bash
         run: |
@@ -65,12 +97,11 @@ jobs:
           set -e
           printf '\n[export_exit_code=%s]\n' "$export_status" | tee -a Artifacts/error-report.txt
           cat Artifacts/export.log >> Artifacts/error-report.txt
-
           if [ "$export_status" -ne 0 ]; then
             exit "$export_status"
           fi
 
-      - name: Upload source, build and one combined report
+      - name: Upload source, builds and report
         if: always()
         uses: actions/upload-artifact@v4
         with:
