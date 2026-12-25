@@ -27,9 +27,12 @@ jobs:
         shell: bash
         run: |
           set -e
-          mkdir -p ~/.local/share/godot/export_templates
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
           if [ -d /root/.local/share/godot/export_templates/4.3.stable ]; then
             cp -a /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
+          fi
+          if [ -d /root/.config/godot ]; then
+            cp -a /root/.config/godot/. ~/.config/godot/
           fi
 
       - name: Configure Android SDK paths
@@ -42,8 +45,10 @@ jobs:
 
           [resource]
           export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
-          export/android/sdk_path = "/opt/android-sdk"
+          export/android/sdk_path = "/usr/lib/android-sdk"
           EOF
+          test -d /usr/lib/android-sdk
+          test -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java
 
       - name: Validate source files
         shell: bash
@@ -69,6 +74,12 @@ jobs:
           printf '\n[smoke_exit_code=%s]\n' "$smoke_status" | tee -a Artifacts/error-report.txt
           cat Artifacts/smoke.log >> Artifacts/error-report.txt
           exit 0
+
+      - name: Install Android build template
+        shell: bash
+        run: |
+          set -e
+          godot --headless --path . --editor --quit --install-android-build-template
 
       - name: Build Android APK
         shell: bash
