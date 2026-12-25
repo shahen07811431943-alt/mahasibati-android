@@ -1,0 +1,125 @@
+name: Village Battle CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  build-and-report:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate source files
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p Artifacts
+          godot --headless --path . --editor --quit 2>&1 | tee Artifacts/error-report.txt
+
+      - name: Run headless smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path . --quit-after 5 2>&1 | tee -a Artifacts/error-report.txt
+
+      - name: Build Linux game
+        shell: bash
+        run: |
+          mkdir -p Builds/Linux
+          godot --headless --path . --export-release "Linux" Builds/Linux/VillageBattle.x86_64 2>&1 | tee -a Artifacts/error-report.txt
+
+      - name: Upload source, build and one combined report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: village-battle-${{ github.run_number }}
+          path: |
+            Builds/
+            Artifacts/error-report.txt
+            game_spec.yaml
+            scripts/
+            project.godot
+            main.tscn
+
+      - name: Create issue with exact diagnostics
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TITLE="Village Battle CI failure: run ${{ github.run_number }}"
+          BODY=$(printf '## Build failed\n\nCommit: `%s`\n\n### Combined diagnostics\n\n```text\n%s\n```' "$GITHUB_SHA" "$(tail -n 300 Artifacts/error-report.txt)")
+          gh issue create --title "$TITLE" --body "$BODY" || true
+
+  guarded-ai-repair:
+    needs: build-and-report
+    if: failure() && github.event_name != 'pull_request' && vars.ENABLE_AI_REPAIR == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download diagnostics
+        uses: actions/download-artifact@v4
+        with:
+          name: village-battle-${{ github.run_number }}
+          path: Artifacts
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Ask AI for one guarded patch
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python3 scripts/ai_repair.py
+
+      - name: Create repair branch
+        id: branch
+        run: |
+          BRANCH="ai-fix/run-${{ github.run_number }}"
+          git checkout -b "$BRANCH"
+          echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push repair
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts game_spec.yaml main.tscn project.godot
+          git commit -m "fix: repair one reported Godot error"
+          git push --set-upstream origin "${{ steps.branch.outputs.name }}"
+
+      - name: Open repair pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr create --base main --head "${{ steps.branch.outputs.name }}" --title "AI repair for Village Battle run ${{ github.run_number }}" --body "This PR contains one guarded AI-generated fix. Review the exact file and line in the failed run before merging."
+
+      - name: Upload AI patch
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-patch-${{ github.run_number }}
+          path: Artifacts/ai-patch.diff
+          if-no-files-found: ignore
+
+[export]
+Linux="res://export_presets.cfg"

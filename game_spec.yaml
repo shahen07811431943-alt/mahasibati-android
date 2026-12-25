@@ -1,0 +1,41 @@
+game:
+  title: Village Battle
+  engine: Godot 4
+  genre: 3D village strategy action
+world:
+  map_size: 180
+  terrain: mountain_valley
+  buildings:
+    castles: 2
+    palaces: 4
+    large_houses: 20
+    small_houses: 60
+    towers: 12
+    walls: true
+    interiors: procedural
+  locations:
+    - central_square
+    - farms
+    - roads
+    - forest
+    - battlefield
+armies:
+  red:
+    infantry: 24
+    archers: 10
+    cavalry: 6
+  blue:
+    infantry: 24
+    archers: 10
+    cavalry: 6
+player:
+  third_person: true
+  weapon: sword
+  health: 100
+systems:
+  combat: true
+  formations: true
+  quests: true
+  save_game: true
+  minimap: true
+  error_reporting: true
