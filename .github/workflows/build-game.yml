@@ -40,6 +40,8 @@ jobs:
           if [ -d /root/.config/godot ]; then
             cp -a /root/.config/godot/. "$HOME/.config/godot/"
           fi
+          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
+          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_release.apk"
 
       - name: Configure Android SDK
         shell: bash
@@ -49,8 +51,8 @@ jobs:
           export ANDROID_SDK_ROOT=/usr/lib/android-sdk
           export PATH="$ANDROID_HOME/cmdline-tools/cmdline-tools/bin:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-          test -x "$ANDROID_HOME/build-tools/33.0.2/aapt"
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          test -x "$ANDROID_HOME/build-tools/34.0.0/aapt"
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<'EOF'
           [gd_resource type="EditorSettings" format=3]
@@ -70,12 +72,6 @@ jobs:
           godot --headless --path . --editor --quit 2>&1 | tee Artifacts/editor.log
           godot --headless --path . --quit-after 5 2>&1 | tee Artifacts/smoke.log
 
-      - name: Install Android build template
-        shell: bash
-        run: |
-          set -euxo pipefail
-          godot --headless --path . --editor --quit --install-android-build-template
-
       - name: Build Android debug APK
         shell: bash
         run: |
@@ -84,6 +80,7 @@ jobs:
           godot --headless --path . --export-debug "Android" Builds/Android/VillageBattle-debug.apk 2>&1 | tee Artifacts/android-export.log
           test -s Builds/Android/VillageBattle-debug.apk
           file Builds/Android/VillageBattle-debug.apk
+          unzip -t Builds/Android/VillageBattle-debug.apk >/dev/null
 
       - name: Build Linux release
         shell: bash
@@ -93,6 +90,7 @@ jobs:
           godot --headless --path . --export-release "Linux" Builds/Linux/VillageBattle.x86_64 2>&1 | tee Artifacts/linux-export.log
           test -s Builds/Linux/VillageBattle.x86_64
           chmod +x Builds/Linux/VillageBattle.x86_64
+          file Builds/Linux/VillageBattle.x86_64
 
       - name: Upload builds and diagnostics
         if: always()
@@ -108,6 +106,8 @@ jobs:
             project.godot
             main.tscn
             export_presets.cfg
+          compression-level: 6
+          overwrite: true
 
       - name: Create failure issue
         if: failure() && github.event_name != 'pull_request'
