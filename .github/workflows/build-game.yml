@@ -79,7 +79,6 @@ jobs:
           mkdir -p Builds/Android
           godot --headless --path . --export-debug "Android" Builds/Android/VillageBattle-debug.apk 2>&1 | tee Artifacts/android-export.log
           test -s Builds/Android/VillageBattle-debug.apk
-          file Builds/Android/VillageBattle-debug.apk
           unzip -t Builds/Android/VillageBattle-debug.apk >/dev/null
 
       - name: Build Linux release
@@ -90,7 +89,6 @@ jobs:
           godot --headless --path . --export-release "Linux" Builds/Linux/VillageBattle.x86_64 2>&1 | tee Artifacts/linux-export.log
           test -s Builds/Linux/VillageBattle.x86_64
           chmod +x Builds/Linux/VillageBattle.x86_64
-          file Builds/Linux/VillageBattle.x86_64
 
       - name: Upload builds and diagnostics
         if: always()
