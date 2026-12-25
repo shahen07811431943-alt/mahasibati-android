@@ -39,7 +39,7 @@ jobs:
       - name: Install Blender and build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender git unzip wget zip python3 python3-pip openjdk-17-jdk
+          sudo apt-get install -y blender git unzip wget zip python3 python3-pip python3-numpy python3-pillow python3-yaml openjdk-17-jdk
           blender --version
           java -version
 
