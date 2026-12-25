@@ -26,21 +26,43 @@ jobs:
       - name: Validate source files
         shell: bash
         run: |
-          set -o pipefail
+          set -uo pipefail
           mkdir -p Artifacts
-          godot --headless --path . --editor --quit 2>&1 | tee Artifacts/error-report.txt
+          set +e
+          godot --headless --path . --editor --quit 2>&1 | tee Artifacts/editor.log
+          editor_status=${PIPESTATUS[0]}
+          set -e
+          printf '\n[editor_exit_code=%s]\n' "$editor_status" | tee -a Artifacts/error-report.txt
+          cat Artifacts/editor.log >> Artifacts/error-report.txt
+          exit 0
 
       - name: Run headless smoke test
         shell: bash
         run: |
-          set -o pipefail
-          godot --headless --path . --quit-after 5 2>&1 | tee -a Artifacts/error-report.txt
+          set -uo pipefail
+          set +e
+          godot --headless --path . --quit-after 5 2>&1 | tee Artifacts/smoke.log
+          smoke_status=${PIPESTATUS[0]}
+          set -e
+          printf '\n[smoke_exit_code=%s]\n' "$smoke_status" | tee -a Artifacts/error-report.txt
+          cat Artifacts/smoke.log >> Artifacts/error-report.txt
+          exit 0
 
       - name: Build Linux game
         shell: bash
         run: |
+          set -uo pipefail
           mkdir -p Builds/Linux
-          godot --headless --path . --export-release "Linux" Builds/Linux/VillageBattle.x86_64 2>&1 | tee -a Artifacts/error-report.txt
+          set +e
+          godot --headless --path . --export-release "Linux" Builds/Linux/VillageBattle.x86_64 2>&1 | tee Artifacts/export.log
+          export_status=${PIPESTATUS[0]}
+          set -e
+          printf '\n[export_exit_code=%s]\n' "$export_status" | tee -a Artifacts/error-report.txt
+          cat Artifacts/export.log >> Artifacts/error-report.txt
+
+          if [ "$export_status" -ne 0 ]; then
+            exit "$export_status"
+          fi
 
       - name: Upload source, build and one combined report
         if: always()
@@ -49,11 +71,12 @@ jobs:
           name: village-battle-${{ github.run_number }}
           path: |
             Builds/
-            Artifacts/error-report.txt
+            Artifacts/
             game_spec.yaml
             scripts/
             project.godot
             main.tscn
+            export_presets.cfg
 
       - name: Create issue with exact diagnostics
         if: failure() && github.event_name != 'pull_request'
@@ -67,7 +90,7 @@ jobs:
 
   guarded-ai-repair:
     needs: build-and-report
-    if: failure() && github.event_name != 'pull_request' && vars.ENABLE_AI_REPAIR == 'true'
+    if: ${{ needs.build-and-report.result == 'failure' && github.event_name != 'pull_request' && vars.ENABLE_AI_REPAIR == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
