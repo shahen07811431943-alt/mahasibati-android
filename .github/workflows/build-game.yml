@@ -133,3 +133,43 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      - name: Collect consolidated build diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p BuildDiagnostics
+          {
+            echo "Build diagnostics for commit: $GITHUB_SHA"
+            echo "Workflow run: $GITHUB_RUN_ID"
+            echo "Job status: ${{ job.status }}"
+            echo
+            echo "=== Step outcomes ==="
+            echo '${{ toJSON(steps) }}'
+            echo
+            echo "=== Available tool versions ==="
+            godot --version 2>&1 || true
+            blender --version 2>&1 | head -n 2 || true
+            java -version 2>&1 || true
+            python3 --version 2>&1 || true
+            echo
+            echo "=== Relevant logs ==="
+            for logfile in /tmp/godot-import.log /tmp/godot-smoke.log /tmp/android-export.log GeneratedWorld/blender-generation.log; do
+              if [ -f "$logfile" ]; then
+                echo "--- $logfile (last 250 lines) ---"
+                tail -n 250 "$logfile"
+              fi
+            done
+            echo
+            echo "=== SDK package inventory ==="
+            sdkmanager --list_installed 2>&1 || true
+          } > BuildDiagnostics/build-report.txt
+          cat BuildDiagnostics/build-report.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload consolidated diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VillageBattle-Build-Diagnostics
+          path: BuildDiagnostics/build-report.txt
+          if-no-files-found: warn
+          retention-days: 14
