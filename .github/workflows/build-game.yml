@@ -50,6 +50,17 @@ jobs:
           test -d /usr/lib/android-sdk
           test -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java
 
+      - name: Install Android SDK build tools
+        shell: bash
+        run: |
+          set -e
+          export ANDROID_HOME=/usr/lib/android-sdk
+          export ANDROID_SDK_ROOT=/usr/lib/android-sdk
+          export PATH="$ANDROID_HOME/cmdline-tools/cmdline-tools/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+          test -x /usr/lib/android-sdk/build-tools/33.0.2/aapt
+
       - name: Validate source files
         shell: bash
         run: |
@@ -134,7 +145,9 @@ jobs:
         run: |
           TITLE="Village Battle CI failure: run ${{ github.run_number }}"
           BODY=$(printf '## Build failed\n\nCommit: `%s`\n\n### Combined diagnostics\n\n```text\n%s\n```' "$GITHUB_SHA" "$(tail -n 300 Artifacts/error-report.txt)")
-          gh issue create --title "$TITLE" --body "$BODY" || true
+          if command -v gh >/dev/null 2>&1; then
+            gh issue create --title "$TITLE" --body "$BODY" || true
+          fi
 
   guarded-ai-repair:
     needs: build-and-report
