@@ -111,14 +111,18 @@ func _build_ui() -> void:
     layer.add_child(help)
 
 func _update_armies(delta: float) -> void:
-    var defeated: Array[Dictionary] = []
-    for unit in units:
+    # Iterate over a snapshot because attacks can remove entries from units.
+    var snapshot: Array[Dictionary] = units.duplicate()
+    for unit in snapshot:
         var unit_node: Node3D = unit.get("node")
         if not is_instance_valid(unit_node):
-            defeated.append(unit)
+            _remove_unit(unit_node)
             continue
 
-        unit["cooldown"] = float(unit.get("cooldown", 0.0)) - delta
+        var cooldown := float(unit.get("cooldown", 0.0)) - delta
+        unit["cooldown"] = cooldown
+        _update_unit_record(unit_node, unit)
+
         var target := _nearest_enemy(unit)
         if not is_instance_valid(target):
             continue
@@ -126,12 +130,22 @@ func _update_armies(delta: float) -> void:
         var distance: float = unit_node.position.distance_to(target.position)
         if distance > 3.0:
             unit_node.position = unit_node.position.move_toward(target.position, delta * 2.0)
-        elif float(unit["cooldown"]) <= 0.0:
+        elif cooldown <= 0.0:
             _damage_target(target, 10)
             unit["cooldown"] = 1.0
+            _update_unit_record(unit_node, unit)
 
-    for unit in defeated:
-        units.erase(unit)
+func _update_unit_record(unit_node: Node3D, updated: Dictionary) -> void:
+    for index in range(units.size()):
+        if units[index].get("node") == unit_node:
+            units[index] = updated
+            return
+
+func _remove_unit(unit_node: Node3D) -> void:
+    for index in range(units.size() - 1, -1, -1):
+        if units[index].get("node") == unit_node:
+            units.remove_at(index)
+            return
 
 func _nearest_enemy(unit: Dictionary) -> Node3D:
     var source_node: Node3D = unit.get("node")
@@ -141,7 +155,7 @@ func _nearest_enemy(unit: Dictionary) -> Node3D:
     var source_red: bool = bool(unit.get("red", false))
     var best: Node3D = null
     var best_distance := INF
-    for other in units:
+    for other in units.duplicate():
         if bool(other.get("red", false)) == source_red:
             continue
         var other_node: Node3D = other.get("node")
@@ -182,7 +196,7 @@ func _update_camera(delta: float) -> void:
     camera.look_at_from_position(camera.position, player.position)
 
     if Input.is_action_just_pressed("attack"):
-        for unit in units:
+        for unit in units.duplicate():
             if not bool(unit.get("red", false)):
                 var enemy: Node3D = unit.get("node")
                 if is_instance_valid(enemy) and player.position.distance_to(enemy.position) < 8.0:
