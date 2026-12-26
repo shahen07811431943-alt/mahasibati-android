@@ -99,7 +99,7 @@ for x in [-2.6,-1.4,1.1,2.6]:
 world=bpy.context.scene.world; world.color=(.25,.25,.25)
 bpy.ops.object.light_add(type='SUN',location=( -5,-7,10)); sun=bpy.context.object; sun.data.energy=2.0; sun.rotation_euler=(math.radians(25),math.radians(-25),math.radians(-30))
 bpy.ops.object.camera_add(location=(10,-13,9)); cam=bpy.context.object; direction=Vector((0,0,1.4))-cam.location; cam.rotation_euler=direction.to_track_quat('-Z','Y').to_euler(); cam.data.lens=48; bpy.context.scene.camera=cam
-scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT'; scene.render.resolution_x=1400; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
+scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE'; scene.render.resolution_x=1400; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
 scene.world.color=(.48,.48,.48); scene.view_settings.view_transform='AgX'
 out=os.environ.get("OUTPUT_DIR","output"); os.makedirs(out,exist_ok=True)
 scene.render.image_settings.file_format='PNG'; scene.render.filepath=os.path.join(out,"iraqi_house_render.png")
