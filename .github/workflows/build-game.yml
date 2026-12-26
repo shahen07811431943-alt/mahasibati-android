@@ -130,7 +130,11 @@ jobs:
           mkdir -p android/build
           unzip -q "$ANDROID_SOURCE_ZIP" -d android/build
           test -s android/build/build.gradle
-          echo "Android project template extracted from official Godot export templates."
+          # Godot validates the installed custom Gradle template against this stamp.
+          # Manual extraction bypasses the editor installer, so write its exact version identifier.
+          printf "%s\n" "${GODOT_VERSION}.stable" > android/.build_version
+          test "$(cat android/.build_version)" = "${GODOT_VERSION}.stable"
+          echo "Android Gradle template installed and version-stamped: $(cat android/.build_version)"
           ls -la android/build | head -n 30
 
       - name: Import and validate generated 3D world in Godot
