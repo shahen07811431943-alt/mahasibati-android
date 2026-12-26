@@ -15,7 +15,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender libegl1 libgl1 libgles2
       - name: Read description and generate editable 3D scene
         run: |
           mkdir -p output
