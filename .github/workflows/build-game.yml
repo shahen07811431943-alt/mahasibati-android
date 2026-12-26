@@ -82,15 +82,20 @@ jobs:
 
       - name: Configure Android SDK command-line tools
         uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+          accept-android-sdk-licenses: true
 
       - name: Install Android SDK packages one by one
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-34"
-          sdkmanager "build-tools;34.0.0"
-          sdkmanager --list_installed
+          {
+            yes | sdkmanager --licenses >/dev/null
+            sdkmanager "platform-tools"
+            sdkmanager "platforms;android-34"
+            sdkmanager "build-tools;34.0.0"
+            sdkmanager --list_installed
+          } 2>&1 | tee /tmp/android-sdk-install.log
 
       - name: Set Android SDK paths for Godot
         run: |
@@ -144,7 +149,8 @@ jobs:
             echo "Job status: ${{ job.status }}"
             echo
             echo "=== Step outcomes ==="
-            echo '${{ toJSON(steps) }}'
+            echo 'setup-android explicitly uses packages="" to avoid its default legacy package tools.'
+            echo 'Check the full GitHub Actions console log for each step result.'
             echo
             echo "=== Available tool versions ==="
             godot --version 2>&1 || true
@@ -153,7 +159,7 @@ jobs:
             python3 --version 2>&1 || true
             echo
             echo "=== Relevant logs ==="
-            for logfile in /tmp/godot-import.log /tmp/godot-smoke.log /tmp/android-export.log GeneratedWorld/blender-generation.log; do
+            for logfile in /tmp/android-sdk-install.log /tmp/godot-import.log /tmp/godot-smoke.log /tmp/android-export.log GeneratedWorld/blender-generation.log; do
               if [ -f "$logfile" ]; then
                 echo "--- $logfile (last 250 lines) ---"
                 tail -n 250 "$logfile"
