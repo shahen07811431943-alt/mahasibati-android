@@ -115,6 +115,13 @@ jobs:
           test -x "$JAVA_HOME/bin/java"
           test -d "$ANDROID_HOME/platforms/android-34"
 
+      - name: Install project Android build template
+        run: |
+          set -euo pipefail
+          godot --headless --path . --install-android-build-template 2>&1 | tee /tmp/android-template-install.log
+          test -d android/build
+          test -s android/build/build.gradle
+
       - name: Import and validate generated 3D world in Godot
         run: |
           set -euo pipefail
@@ -160,7 +167,7 @@ jobs:
             python3 --version 2>&1 || true
             echo
             echo "=== Relevant logs ==="
-            for logfile in /tmp/android-sdk-install.log /tmp/godot-import.log /tmp/godot-smoke.log /tmp/android-export.log GeneratedWorld/blender-generation.log; do
+            for logfile in /tmp/android-sdk-install.log /tmp/godot-import.log /tmp/godot-smoke.log /tmp/android-export.log /tmp/android-template-install.log GeneratedWorld/blender-generation.log; do
               if [ -f "$logfile" ]; then
                 echo "--- $logfile (last 250 lines) ---"
                 tail -n 250 "$logfile"
