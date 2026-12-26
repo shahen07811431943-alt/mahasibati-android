@@ -115,12 +115,18 @@ jobs:
           test -x "$JAVA_HOME/bin/java"
           test -d "$ANDROID_HOME/platforms/android-34"
 
-      - name: Install project Android build template
+      - name: Install project Android build template without Godot CLI hang
         run: |
           set -euo pipefail
-          godot --headless --path . --install-android-build-template 2>&1 | tee /tmp/android-template-install.log
+          ANDROID_TEMPLATE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/android_source.zip"
+          wget --timeout=30 --tries=3 --progress=dot:giga "$ANDROID_TEMPLATE_URL" -O /tmp/android_source.zip
+          unzip -t /tmp/android_source.zip
+          mkdir -p android/build
+          unzip -q /tmp/android_source.zip -d android/build
           test -d android/build
           test -s android/build/build.gradle
+          echo "Android source template installed directly; skipped Godot CLI template installer."
+          ls -la android/build | head -n 30
 
       - name: Import and validate generated 3D world in Godot
         run: |
