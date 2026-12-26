@@ -18,7 +18,7 @@ def roofbeam(name,a,b,width,ma):
 cube("Ground",(0,0,-.18),(18,18,.35),sand)
 cube("House main adobe body",(0,0,1.5),(6,4.8,3),mud,.08)
 # flat parapet + traditional roof edge
-cube("Roof slab",(0,0,3.08),(6.35,5.05,.22),roof,.04)
+roof_slab=cube("Roof slab",(0,0,3.08),(6.35,5.05,.22),roof,.04); roof_slab.hide_render=True # cutaway render exposes fully furnished interior
 for x in [-2.9,-1.9,-.9,.1,1.1,2.1,2.9]: cube("Roof timber end",(x,-2.43,3.13),(.12,.32,.18),dark)
 # front door and windows (front is y=-)
 cube("Main door frame",(-.1,-2.43,1.15),(1.25,.12,2.25),cream,.04)
@@ -45,6 +45,56 @@ for i in range(9):
 # scattered stones
 for x,y in [(-3.8,-4.1),(3.8,-4.4),(-3.4,1.4),(4.1,2.8)]:
  cube("Courtyard paving stone",(x,y,.03),(.65,.5,.12),stone,.06)
+
+# Full interior cutaway: floor, rooms, furniture and architectural details
+floor=mat("Interior polished earth",(0.72,0.61,0.47)); wall=mat("Interior plaster",(0.88,0.79,0.65)); rug=mat("Woven red rug",(0.52,0.16,0.09)); linen=mat("Cotton linen",(0.82,0.76,0.62)); blue=mat("Ceramic blue",(0.12,0.35,0.48)); wood=mat("Furniture walnut",(0.34,0.20,0.11))
+cube("Interior floor",(0,0,.08),(5.8,4.6,.18),floor)
+# two bedrooms at rear, living room at front, kitchen and wash area side
+cube("Bedroom partition left",(-1.55,.65,1.45),(.12,2.5,2.7),wall)
+cube("Bedroom partition right",(1.45,.65,1.45),(.12,2.5,2.7),wall)
+cube("Rear room divider",(0,1.65,1.35),(2.9,.12,2.5),wall)
+# bedroom beds with mattress, pillow and headboard
+for x,y in [(-2.25,1.15),(2.15,1.15)]:
+ cube("Wood bed frame",(x,y,.42),(1.25,1.9,.38),wood,.08)
+ cube("Bed mattress",(x,y,.66),(1.18,1.78,.22),linen,.08)
+ cube("Bed pillow",(x,y-.62,.82),(.72,.38,.16),cream,.08)
+ cube("Bed headboard",(x,y+.9,.85),(1.3,.12,.9),wood,.05)
+# central living room seating and coffee table
+for x in [-1.0,1.0]:
+ cube("Traditional low sofa",(x,-1.15,.48),(1.55,.62,.55),wood,.1)
+ cube("Sofa cushions",(x,-1.15,.78),(1.42,.52,.16),linen,.08)
+ for dx in [-.48,.48]: cube("Decorative cushion",(x+dx,-1.12,.9),(.32,.28,.25),rug,.06)
+cube("Living room woven carpet",(0,-1.0,.2),(2.9,1.8,.04),rug,.02)
+cube("Tea table",(0,-.15,.48),(1.15,.72,.16),wood,.06)
+# kitchen counters, stove, shelves and pottery
+cube("Kitchen counter",(2.25,-.65,.72),(1.15,1.55,.18),stone,.04)
+cube("Kitchen base cabinet",(2.25,-.65,.4),(1.05,1.45,.55),wood,.04)
+cube("Cooktop",(2.25,-.6,.84),(.68,.65,.06),dark,.03)
+for x in [2.05,2.42]:
+ cyl("Cooker burner",(x,-.55,.89),.12,.04,stone)
+cube("Kitchen wall shelf",(2.35,.55,2.2),(1.0,.22,.12),wood,.04)
+for x in [2.0,2.3,2.6]:
+ cyl("Clay kitchen pot",(x,.52,2.38),.12,.22,mud)
+# bathroom corner, basin, water pot
+cube("Washroom divider",(-2.65,-.55,1.1),(.12,1.5,2.0),wall)
+cube("Wash basin stand",(-2.15,-1.5,.55),(.75,.55,.85),wood,.05)
+bpy.ops.mesh.primitive_uv_sphere_add(segments=20,ring_count=12,radius=.3,location=(-2.15,-1.5,1.02)); bpy.context.object.name="Wash basin"; bpy.context.object.scale=(1.2,1,.35); bpy.context.object.data.materials.append(blue)
+# interior doors and decorative wall niches
+for x,y in [(-1.55,-.15),(1.45,-.15),(0,1.65)]:
+ cube("Room doorway lintel",(x,y,2.35),(.82,.16,.16),wood,.03)
+# ceiling support beams visible in cutaway
+for y in [-1.8,-.8,.2,1.2,2.0]: cube("Exposed ceiling timber",(0,y,2.95),(5.8,.12,.12),roof,.03)
+# exterior path, flower pots, shrubs and garden details
+for x in [-3.6,-2.8,2.8,3.6]:
+ cyl("Terracotta garden pot",(x,-4.2,.25),.28,.5,mud)
+ bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=8,radius=.3,location=(x,-4.2,.58)); bpy.context.object.name="Garden shrub"; bpy.context.object.scale=(1,1,.75); bpy.context.object.data.materials.append(green)
+cube("Front stone walkway",(0,-6.3,.0),(2.2,2.1,.12),stone,.04)
+# architectural facade accents and wall texture blocks
+for z in [.35,.55]:
+ cube("Facade decorative band",(0,-2.43,z),(5.9,.08,.08),cream,.02)
+for x in [-2.6,-1.4,1.1,2.6]:
+ cube("Facade adobe detail",(x,-2.45,2.7),(.18,.08,.45),cream,.02)
+
 # lighting/world/camera
 world=bpy.context.scene.world; world.color=(.25,.25,.25)
 bpy.ops.object.light_add(type='SUN',location=( -5,-7,10)); sun=bpy.context.object; sun.data.energy=2.0; sun.rotation_euler=(math.radians(25),math.radians(-25),math.radians(-30))
