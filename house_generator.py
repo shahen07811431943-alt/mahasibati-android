@@ -4,7 +4,7 @@ from mathutils import Vector
 # Blender headless script creates editable geometry and a PNG render.
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 def mat(name,color,rough=0.85):
- m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.roughness=rough; return m
+ m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.roughness=rough; m.use_nodes=True; bs=m.node_tree.nodes.get("Principled BSDF"); bs.inputs["Base Color"].default_value=(*color,1); bs.inputs["Roughness"].default_value=rough; return m
 mud=mat("Sun baked clay",(0.66,0.43,0.27)); cream=mat("Lime plaster",(0.83,0.72,0.56)); roof=mat("Palm timber",(0.27,0.16,0.08)); dark=mat("Door wood",(0.20,0.11,0.055)); glass=mat("Deep window",(0.12,0.22,0.25),.3); sand=mat("Desert earth",(0.68,0.55,0.38)); stone=mat("Stone",(0.44,0.39,0.31)); green=mat("Palm leaves",(0.16,0.31,0.12))
 def cube(name,loc,scale,ma,bev=0):
  bpy.ops.mesh.primitive_cube_add(size=1,location=loc); o=bpy.context.object; o.name=name; o.dimensions=scale; bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); o.data.materials.append(ma)
