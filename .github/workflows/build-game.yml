@@ -115,17 +115,22 @@ jobs:
           test -x "$JAVA_HOME/bin/java"
           test -d "$ANDROID_HOME/platforms/android-34"
 
-      - name: Install project Android build template without Godot CLI hang
+      - name: Install project Android build template from official export templates
         run: |
           set -euo pipefail
-          ANDROID_TEMPLATE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/android_source.zip"
-          wget --timeout=30 --tries=3 --progress=dot:giga "$ANDROID_TEMPLATE_URL" -O /tmp/android_source.zip
-          unzip -t /tmp/android_source.zip
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          test -s "$TEMPLATE_DIR/android_debug.apk"
+          ANDROID_SOURCE_ZIP="$(find "$TEMPLATE_DIR" -maxdepth 2 -type f -name 'android_source.zip' -print -quit)"
+          if [ -z "$ANDROID_SOURCE_ZIP" ]; then
+            echo "android_source.zip was not found in the installed official export templates."
+            find "$TEMPLATE_DIR" -maxdepth 2 -type f -printf '%p (%s bytes)\\n'
+            exit 1
+          fi
+          unzip -t "$ANDROID_SOURCE_ZIP"
           mkdir -p android/build
-          unzip -q /tmp/android_source.zip -d android/build
-          test -d android/build
+          unzip -q "$ANDROID_SOURCE_ZIP" -d android/build
           test -s android/build/build.gradle
-          echo "Android source template installed directly; skipped Godot CLI template installer."
+          echo "Android project template extracted from official Godot export templates."
           ls -la android/build | head -n 30
 
       - name: Import and validate generated 3D world in Godot
