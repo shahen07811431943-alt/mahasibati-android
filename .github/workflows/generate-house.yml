@@ -1,0 +1,32 @@
+name: Generate 3D House from Description
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render-house:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+      - name: Read description and generate editable 3D scene
+        run: |
+          mkdir -p output
+          OUTPUT_DIR=output blender --background --python house_generator.py
+      - name: Verify generated files
+        run: |
+          test -s output/iraqi_house_render.png
+          test -s output/iraqi_house.blend
+      - name: Upload 3D model and screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: Iraqi-House-3D-Render
+          path: output/
+          retention-days: 30
