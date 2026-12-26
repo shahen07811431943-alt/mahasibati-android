@@ -49,16 +49,28 @@ func _load_generated_world() -> void:
 	dir.list_dir_begin()
 	var filename := dir.get_next()
 	var loaded := 0
+	var failed := 0
 	while filename != "":
 		if filename.to_lower().ends_with(".glb"):
-			var packed := load("res://generated_world/" + filename) as PackedScene
-			if packed != null:
-				var world_chunk := packed.instantiate()
-				world_chunk.name = filename.get_basename()
-				add_child(world_chunk)
-				loaded += 1
+			var gltf := GLTFDocument.new()
+			var state := GLTFState.new()
+			var source_path := "res://generated_world/" + filename
+			var import_error := gltf.append_from_file(source_path, state)
+			if import_error == OK:
+				var world_chunk := gltf.generate_scene(state)
+				if world_chunk != null:
+					world_chunk.name = filename.get_basename()
+					add_child(world_chunk)
+					loaded += 1
+				else:
+					push_error("GLB scene generation failed: " + source_path)
+					failed += 1
+			else:
+				push_error("GLB import failed (%s): %s" % [error_string(import_error), source_path])
+				failed += 1
 		filename = dir.get_next()
 	dir.list_dir_end()
+	print("Generated GLB chunks loaded: %d; failed: %d" % [loaded, failed])
 	if loaded == 0:
 		push_warning("No generated GLB world chunks were imported.")
 		_create_fallback_ground()
