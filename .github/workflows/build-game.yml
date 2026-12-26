@@ -139,11 +139,19 @@ jobs:
           godot --headless --path . --editor --quit 2>&1 | tee /tmp/godot-import.log
           godot --headless --path . --quit-after 5 2>&1 | tee /tmp/godot-smoke.log
 
-      - name: Export Android debug APK
+      - name: Validate Android preset and export debug APK
         run: |
           set -euo pipefail
           mkdir -p Builds/Android
-          godot --headless --path . --export-debug "Android" Builds/Android/VillageBattle.apk 2>&1 | tee /tmp/android-export.log
+          echo "=== Godot Android export preset preflight ==="
+          godot --headless --path . --editor --quit --verbose 2>&1 | tee /tmp/android-preset-validation.log
+          echo "=== Verbose Android APK export ==="
+          if ! godot --headless --path . --export-debug "Android" Builds/Android/VillageBattle.apk --verbose 2>&1 | tee /tmp/android-export.log; then
+            echo "APK export failed. Gathering additional preset and SDK diagnostics before failing."
+            godot --headless --path . --export-debug "Android" /tmp/VillageBattle-diagnostic.apk --verbose 2>&1 | tee /tmp/android-export-retry.log || true
+            grep -Ei 'error|invalid|missing|configuration|android|sdk|gradle|template|preset' /tmp/android-preset-validation.log /tmp/android-export.log /tmp/android-export-retry.log || true
+            exit 1
+          fi
           test -s Builds/Android/VillageBattle.apk
           unzip -t Builds/Android/VillageBattle.apk >/dev/null
           unzip -l Builds/Android/VillageBattle.apk | grep -q 'AndroidManifest.xml'
@@ -178,7 +186,7 @@ jobs:
             python3 --version 2>&1 || true
             echo
             echo "=== Relevant logs ==="
-            for logfile in /tmp/android-sdk-install.log /tmp/godot-import.log /tmp/godot-smoke.log /tmp/android-export.log /tmp/android-template-install.log GeneratedWorld/blender-generation.log; do
+            for logfile in /tmp/android-sdk-install.log /tmp/godot-import.log /tmp/godot-smoke.log /tmp/android-preset-validation.log /tmp/android-export.log /tmp/android-export-retry.log /tmp/android-template-install.log GeneratedWorld/blender-generation.log; do
               if [ -f "$logfile" ]; then
                 echo "--- $logfile (last 250 lines) ---"
                 tail -n 250 "$logfile"
